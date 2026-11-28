@@ -1963,6 +1963,7 @@ export type Database = {
           beverages: Json
           copeira_quantity: number | null
           copeira_unit_value: number | null
+          lista_quantity: number
           created_at: string | null
           created_by: string | null
           discount_description: string | null
@@ -2017,6 +2018,7 @@ export type Database = {
           beverages?: Json
           copeira_quantity?: number | null
           copeira_unit_value?: number | null
+          lista_quantity?: number
           created_at?: string | null
           created_by?: string | null
           discount_description?: string | null
@@ -2071,6 +2073,7 @@ export type Database = {
           beverages?: Json
           copeira_quantity?: number | null
           copeira_unit_value?: number | null
+          lista_quantity?: number
           created_at?: string | null
           created_by?: string | null
           discount_description?: string | null
