@@ -1258,7 +1258,7 @@ export function calcularOrcamentoEvento(evento: Evento, drinksList: Drink[] = dr
 
   // --- GELO ---
   const pacotesGelo = Number(evento.gelo?.pacotesOverride) || Math.ceil((convidados / 100) * 35);
-  const valorGelo = pacotesGelo * (Number(evento.gelo?.valorUnitario) || 6);
+  const valorGelo = pacotesGelo * (Number(evento.gelo?.valorUnitario) || 8);
 
   // --- LOGÍSTICA ---
   const valorGasolina = evento.viagem?.incluir ? Number(evento.viagem.valor) || 0 : 0;
