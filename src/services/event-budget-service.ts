@@ -76,6 +76,7 @@ export interface BudgetVersion {
   keeper_unit_value: number;
   copeira_quantity: number;
   copeira_unit_value: number;
+  lista_quantity?: number;
   team_total_value: number;
 
   // Ice
@@ -665,6 +666,7 @@ export const eventBudgetService = {
       keeper_unit_value: 200,
       copeira_quantity: 0,
       copeira_unit_value: 200,
+      lista_quantity: 0,
       team_total_value: 0,
       ice_packages_quantity: 0,
       ice_package_unit_value: 6,

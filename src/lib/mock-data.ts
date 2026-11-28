@@ -138,6 +138,7 @@ export interface Evento {
     bartender: { qtd: number; valorUnitario: number };
     keeper: { qtd: number; valorUnitario: number };
     copeira: { qtd: number; valorUnitario: number };
+    lista?: { qtd: number; valorUnitario: number };
   };
   gelo: { pacotesEstimados?: number; pacotesOverride?: number; valorUnitario: number };
   viagem: { incluir: boolean; valor: number };

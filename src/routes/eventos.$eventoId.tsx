@@ -625,6 +625,7 @@ function EventoInterna() {
       bartender: { qtd: 0, valorUnitario: 200 },
       keeper: { qtd: 0, valorUnitario: 200 },
       copeira: { qtd: 0, valorUnitario: 200 },
+      lista: { qtd: 0, valorUnitario: 300 },
     },
     gelo: { valorUnitario: 6 },
     viagem: { incluir: false, valor: 0 },
@@ -689,6 +690,7 @@ function EventoInterna() {
       bartender: { qtd: b.bartender_quantity, valorUnitario: b.bartender_unit_value },
       keeper: { qtd: b.keeper_quantity, valorUnitario: b.keeper_unit_value },
       copeira: { qtd: b.copeira_quantity, valorUnitario: b.copeira_unit_value },
+      lista: { qtd: b.lista_quantity ?? 0, valorUnitario: 300 },
     },
     gelo: { pacotesOverride: b.ice_packages_quantity, valorUnitario: b.ice_package_unit_value },
     viagem: { incluir: b.has_travel, valor: b.fuel_value },
@@ -767,6 +769,7 @@ function EventoInterna() {
         keeper_unit_value: draft.equipe.keeper.valorUnitario,
         copeira_quantity: draft.equipe.copeira.qtd,
         copeira_unit_value: draft.equipe.copeira.valorUnitario,
+        lista_quantity: draft.equipe.lista?.qtd ?? 0,
         team_total_value: calc.valorEquipe,
         ice_packages_quantity: calc.pacotesGelo,
         ice_package_unit_value: draft.gelo.valorUnitario,
@@ -2996,6 +2999,8 @@ function EventoInterna() {
                           <div className="flex items-center gap-2">
                             <input
                               type="number"
+                              min={key === "lista" ? 0 : undefined}
+                              step={key === "lista" ? 1 : undefined}
                               value={prof.qtd || ""}
                               onChange={(e) =>
                                 setDraft((p) =>
@@ -3006,7 +3011,7 @@ function EventoInterna() {
                                           ...p.equipe,
                                           [key]: {
                                             ...prof,
-                                            qtd: e.target.value === "" ? 0 : Number(e.target.value),
+                                            qtd: key === "lista" ? Math.max(0, Math.trunc(Number(e.target.value) || 0)) : e.target.value === "" ? 0 : Number(e.target.value),
                                           },
                                         },
                                       }
@@ -3024,6 +3029,7 @@ function EventoInterna() {
                           </label>
                           <input
                             type="number"
+                            readOnly={key === "lista"}
                             value={prof.valorUnitario || ""}
                             onChange={(e) =>
                               setDraft((p) =>
