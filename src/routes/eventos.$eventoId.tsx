@@ -253,6 +253,9 @@ function EventoInterna() {
   
   const [realSigners, setRealSigners] = useState<ContractSigner[]>([]);
   const [realClientData, setRealClientData] = useState<any>(null);
+  const [showEditClientEmail, setShowEditClientEmail] = useState(false);
+  const [clientEmailDraft, setClientEmailDraft] = useState("");
+  const [isSavingClientEmail, setIsSavingClientEmail] = useState(false);
   const [realContract, setRealContract] = useState<any>(null);
 
   const [loading, setLoading] = useState(true);
@@ -1301,7 +1304,7 @@ function EventoInterna() {
       return;
     }
 
-    if (isSignatureDispatchLocked.current) return;
+    if (isSignatureDispatchLocked.current || isSavingClientEmail) return;
     isSignatureDispatchLocked.current = true;
     setIsDispatchingSignature(true);
     try {
@@ -1797,6 +1800,116 @@ function EventoInterna() {
       return;
     }
     await regenerateContractFromCurrentBudget(realContract.id);
+  };
+
+  const canEditClientEmail = !realContract || (
+    !realContract.fully_signed_at &&
+    !realContract.signed_file_url &&
+    !realContract.signature_certificate_url &&
+    !["completed", "sending", "canceling"].includes(integrationState) &&
+    (realContract.status === "draft" ||
+      (realContract.status === "sent" &&
+        getSignatureProvider(realContract.signature_provider || realContract.provider).name === "assinafy"))
+  );
+
+  const handleSaveClientEmail = async () => {
+    if (isSavingClientEmail || isSignatureDispatchLocked.current || isCanceling || isProcessingContract || !realClientData?.id) return;
+    const email = clientEmailDraft.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error("Informe um e-mail válido.");
+      return;
+    }
+    if (email === realClientData.email) {
+      setShowEditClientEmail(false);
+      return;
+    }
+
+    setIsSavingClientEmail(true);
+    let canceled = false;
+    try {
+      // Revalidar o contrato antes de tocar no cadastro jurídico.
+      let contract = await eventContractsService.getContractByEventId(eventoId);
+      if (contract?.id !== realContract?.id) {
+        throw new Error("O contrato foi alterado. Atualize a tela antes de continuar.");
+      }
+      if (contract) {
+        if (contract.status === "signed" || contract.fully_signed_at || contract.signed_file_url || contract.signature_certificate_url) {
+          throw new Error("O contrato já está assinado e não pode ser alterado.");
+        }
+        const provider = getSignatureProvider(contract.provider || undefined);
+        const status = await provider.syncStatus(contract.id);
+        const state = getSignatureIntegrationState(contract.status, status);
+        if (status.fullySigned || state === "completed") {
+          throw new Error("O contrato já está assinado.");
+        }
+        if (contract.status === "sent") {
+          if (realContract?.status !== "sent" || provider.name !== "assinafy") {
+            throw new Error("O envio foi alterado. Atualize a tela e confirme o cancelamento.");
+          }
+          // O botão do diálogo confirma expressamente a invalidação dos links antigos.
+          await cancelAssinafySignature(contract.id);
+          canceled = true;
+          contract = await eventContractsService.getContractByEventId(eventoId);
+          if (!contract || contract.status !== "draft") {
+            throw new Error("O cancelamento ainda não liberou o rascunho.");
+          }
+        } else if (contract.status !== "draft" || !canDeleteOrRegenerateContract(state)) {
+          throw new Error("Há uma solicitação de assinatura em andamento. Atualize o status antes de editar.");
+        }
+
+        // Uma tentativa de envio anterior pode ter capturado o endereço antigo.
+        // Apenas rascunhos sem assinatura podem perder esse snapshot.
+        if (contract.legal_snapshot) {
+          const { error } = await supabase.from("event_contracts")
+            .update({ legal_snapshot: null, updated_at: new Date().toISOString() })
+            .eq("id", contract.id).eq("status", "draft")
+            .is("fully_signed_at", null).is("signed_file_url", null)
+            .is("signature_certificate_url", null).select("id").single();
+          if (error) throw error;
+        }
+      }
+
+      // Sincronizar também o evento, que serve de fallback no envio.
+      const { error: eventError } = await supabase.from("events")
+        .update({ email }).eq("id", eventoId).select("id").single();
+      if (eventError) throw eventError;
+
+      const { data, error } = await supabase.from("event_contract_client_data")
+        .update({ email, updated_at: new Date().toISOString() })
+        .eq("id", realClientData.id).eq("event_id", eventoId)
+        .select("*").single();
+      if (error || !data) throw error || new Error("O cadastro jurídico não foi atualizado.");
+
+      setRealClientData(data);
+      setEvento((previous) => previous ? { ...previous, email } : previous);
+      setDraft((previous) => previous ? { ...previous, email } : previous);
+      setShowEditClientEmail(false);
+      setShowContractPreviewModal(false);
+      setCompiledContractText("");
+      setCompiledVariables({});
+      try {
+        await eventBudgetService.addBudgetHistory({
+          event_id: eventoId,
+          action: canceled ? "Envio anterior cancelado e e-mail do contratante corrigido" : "E-mail do contratante corrigido",
+          previous_final_value: 0,
+          new_final_value: 0,
+          changed_fields: ["Contrato", "E-mail"],
+        });
+      } catch (historyError) {
+        console.warn("E-mail corrigido, mas houve falha ao registrar o histórico:", historyError);
+      }
+      await loadContractModule();
+      toast.success("E-mail do contratante atualizado.", {
+        description: contract ? "Revise o contrato e confirme o novo envio para assinatura." : "O próximo contrato utilizará o novo e-mail.",
+      });
+    } catch (error: any) {
+      toast.error("Não foi possível concluir a alteração do e-mail.", {
+        description: (canceled ? "O envio anterior já foi cancelado. " : "") + (error?.message || "Tente novamente."),
+      });
+      await loadContractModule().catch(() => {});
+    } finally {
+      setIsSavingClientEmail(false);
+    }
   };
 
   const handleRequestClientData = async () => {
@@ -3897,7 +4010,23 @@ function EventoInterna() {
                           label={getBrazilianDocumentType(realClientData.cpf_cnpj)}
                           value={formatBrazilianDocument(realClientData.cpf_cnpj)}
                         />
-                        <DataField label="E-mail de Contato" value={realClientData.email} />
+                        <div className="flex items-end gap-2 min-w-0">
+                          <div className="flex-1 min-w-0 break-all">
+                            <DataField label="E-mail de Contato" value={realClientData.email} />
+                          </div>
+                          {canEditClientEmail && (
+                            <GhostButton
+                              className="h-8 shrink-0 text-xs"
+                              disabled={isSavingClientEmail || isDispatchingSignature || isCanceling || isProcessingContract}
+                              onClick={() => {
+                                setClientEmailDraft(realClientData.email || "");
+                                setShowEditClientEmail(true);
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" /> Editar e-mail
+                            </GhostButton>
+                          )}
+                        </div>
                         <DataField
                           label="Local / Endereço do Evento"
                           value={realClientData.address}
@@ -5524,6 +5653,44 @@ function EventoInterna() {
           }}
         />
       )}
+
+      <Dialog open={showEditClientEmail} onOpenChange={(open) => {
+        if (!isSavingClientEmail) setShowEditClientEmail(open);
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar e-mail do contratante</DialogTitle>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void handleSaveClientEmail(); }}>
+            <label htmlFor="contract-client-email" className="text-sm font-medium">E-mail correto</label>
+            <input
+              id="contract-client-email"
+              type="email"
+              required
+              value={clientEmailDraft}
+              onChange={(e) => setClientEmailDraft(e.target.value)}
+              disabled={isSavingClientEmail}
+              className="w-full h-11 rounded-xl bg-input border border-border px-3 text-sm"
+            />
+            {realContract?.status === "sent" ? (
+              <p className="text-sm text-muted-foreground">
+                O envio anterior será cancelado na Assinafy e os links antigos serão invalidados.
+                Depois de salvar, revise o contrato e confirme o novo envio. O histórico será preservado.
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                A alteração será usada no próximo envio. Os demais dados do contratante serão preservados.
+              </p>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={isSavingClientEmail} onClick={() => setShowEditClientEmail(false)}>Voltar</Button>
+              <Button type="submit" disabled={isSavingClientEmail || !clientEmailDraft.trim()}>
+                {isSavingClientEmail ? "Salvando..." : realContract?.status === "sent" ? "Cancelar envio e salvar e-mail" : "Salvar e-mail"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* CONTRACT REVISION & VALIDATION MODAL */}
       <ContractReviewModal
