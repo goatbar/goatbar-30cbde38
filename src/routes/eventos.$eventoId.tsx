@@ -629,7 +629,7 @@ function EventoInterna() {
       keeper: { qtd: 0, valorUnitario: 200 },
       copeira: { qtd: 0, valorUnitario: 200 },
     },
-    gelo: { valorUnitario: 6 },
+    gelo: { valorUnitario: 8 },
     viagem: { incluir: false, valor: 0 },
     gastosDiversos: [],
     lucroDesejado: 0,

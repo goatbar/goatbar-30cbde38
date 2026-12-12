@@ -667,7 +667,7 @@ export const eventBudgetService = {
       copeira_unit_value: 200,
       team_total_value: 0,
       ice_packages_quantity: 0,
-      ice_package_unit_value: 6,
+      ice_package_unit_value: 8,
       ice_total_value: 0,
       has_travel: false,
       fuel_value: 0,
